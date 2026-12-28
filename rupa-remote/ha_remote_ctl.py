@@ -91,12 +91,16 @@ def load_config_token():
             pass
     return ""
 
-def call_ha(domain, service, entity_id, ha_token=""):
+def call_ha(domain, service, entity_id, ha_token="", service_data=None):
+    payload = {"entity_id": entity_id}
+    if service_data:
+        payload.update(service_data)
+    body = json.dumps(payload).encode()
+
     tok = os.environ.get("SUPERVISOR_TOKEN", "")
     if tok:
         url = "http://supervisor/core/api/services/" + domain + "/" + service
-        data = json.dumps({"entity_id": entity_id}).encode()
-        req = Request(url, data=data, method="POST")
+        req = Request(url, data=body, method="POST")
         req.add_header("Authorization", "Bearer " + tok)
         req.add_header("Content-Type", "application/json")
         try:
@@ -113,8 +117,7 @@ def call_ha(domain, service, entity_id, ha_token=""):
 
     if ha_token:
         url = "http://localhost:80/api/services/" + domain + "/" + service
-        data = json.dumps({"entity_id": entity_id}).encode()
-        req = Request(url, data=data, method="POST")
+        req = Request(url, data=body, method="POST")
         req.add_header("Authorization", "Bearer " + ha_token)
         req.add_header("Content-Type", "application/json")
         try:
@@ -177,8 +180,9 @@ def main():
                     domain, service, key_name = KEY_MAP[event.code]
                     key_cfg = custom_config.get(str(event.code), {})
                     entity_id = key_cfg.get("entity_id", TV_ENTITY)
-                    log(f"Key press: {key_name} (code {event.code}) -> {domain}.{service} on {entity_id}")
-                    call_ha(domain, service, entity_id, config_token)
+                    service_data = key_cfg.get("data")
+                    log(f"Key press: {key_name} (code {event.code}) -> {domain}.{service} on {entity_id}" + (f" data={service_data}" if service_data else ""))
+                    call_ha(domain, service, entity_id, config_token, service_data)
                 else:
                     log(f"Unmapped key: code {event.code}")
     finally:
