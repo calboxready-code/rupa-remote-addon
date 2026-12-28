@@ -6,7 +6,6 @@ from urllib.error import URLError, HTTPError
 
 TV_ENTITY = os.environ.get("TV_ENTITY", "media_player.living_room_lounge_tv_qe65q7fna")
 INPUT_DEVICE = "/dev/input/event7"
-CONFIG_FILE = "/config/rupa_remote_keys.json"
 
 def log(msg):
     print(msg, file=sys.stderr, flush=True)
@@ -31,11 +30,31 @@ DEFAULT_KEY_MAP = {
 }
 
 def load_key_map():
-    """Load key map from config file, merging with defaults."""
+    """Load key map from addon config, merging with defaults."""
     mapping = dict(DEFAULT_KEY_MAP)
+
+    # Try addon options first (/data/options.json)
+    custom = None
     try:
-        with open(CONFIG_FILE) as f:
-            custom = json.load(f)
+        with open("/data/options.json") as f:
+            opts = json.load(f)
+        key_config_str = opts.get("key_config", "").strip()
+        if key_config_str:
+            custom = json.loads(key_config_str)
+            log("Loaded key config from addon options")
+    except (FileNotFoundError, json.JSONDecodeError) as e:
+        log(f"No key config in addon options: {e}")
+
+    # Fallback: file on config volume
+    if not custom:
+        try:
+            with open("/config/rupa_remote_keys.json") as f:
+                custom = json.load(f)
+            log("Loaded key config from /config/rupa_remote_keys.json")
+        except (FileNotFoundError, json.JSONDecodeError) as e:
+            log(f"No custom key file: {e}")
+
+    if custom:
         for key_str, cfg in custom.items():
             code = int(key_str)
             domain = cfg.get("domain", "media_player")
@@ -43,18 +62,29 @@ def load_key_map():
             label = cfg.get("label", f"KEY_CUSTOM_{code}")
             if service:
                 mapping[code] = (domain, service, label)
-                log(f"  Custom key: {code} -> {domain}.{service}")
-        log(f"Loaded custom key map from {CONFIG_FILE}")
-    except FileNotFoundError:
-        log(f"No custom key map found at {CONFIG_FILE}, using defaults")
-    except (json.JSONDecodeError, ValueError) as e:
-        log(f"Error loading {CONFIG_FILE}: {e}")
+                log(f"  Key {code}: {domain}.{service}")
+    else:
+        log("Using default key map")
+
     return mapping
 
-def get_key_entity(code, custom_config):
-    """Check if a key has a custom entity_id override."""
-    key_cfg = custom_config.get(str(code), {})
-    return key_cfg.get("entity_id", TV_ENTITY)
+def load_custom_config():
+    """Load custom config (entity_id overrides) from all sources."""
+    config = {}
+    try:
+        with open("/data/options.json") as f:
+            opts = json.load(f)
+        key_config_str = opts.get("key_config", "").strip()
+        if key_config_str:
+            config = json.loads(key_config_str)
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+    try:
+        with open("/config/rupa_remote_keys.json") as f:
+            config.update(json.load(f))
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+    return config
 
 def load_config_token():
     """Try to load ha_token from addon config or /config/rupa_token.txt."""
@@ -117,12 +147,7 @@ def main():
     log(f"Input device: {INPUT_DEVICE}")
 
     KEY_MAP = load_key_map()
-    custom_config = {}
-    try:
-        with open(CONFIG_FILE) as f:
-            custom_config = json.load(f)
-    except (FileNotFoundError, json.JSONDecodeError):
-        pass
+    custom_config = load_custom_config()
 
     supervisor_token = os.environ.get("SUPERVISOR_TOKEN", "")
     config_token = load_config_token()
@@ -166,7 +191,8 @@ def main():
             if event.type == ecodes.EV_KEY and event.value == 1:
                 if event.code in KEY_MAP:
                     domain, service, key_name = KEY_MAP[event.code]
-                    entity_id = get_key_entity(event.code, custom_config)
+                    key_cfg = custom_config.get(str(event.code), {})
+                    entity_id = key_cfg.get("entity_id", TV_ENTITY)
                     log(f"Key press: {key_name} (code {event.code}) -> {domain}.{service} on {entity_id}")
                     call_ha(domain, service, entity_id, config_token)
                 else:

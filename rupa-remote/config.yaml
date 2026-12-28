@@ -1,5 +1,5 @@
 name: "Rupa Remote Control"
-version: "1.7.0"
+version: "1.8.0"
 slug: "rupa_remote"
 description: "Control your Samsung TV using the Rupa G20S media remote"
 arch:
@@ -17,5 +17,7 @@ map:
   - config:rw
 options:
   ha_token: ""
+  key_config: ""
 schema:
   ha_token: str
+  key_config: str
