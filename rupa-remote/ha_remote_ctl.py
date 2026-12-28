@@ -4,7 +4,7 @@ import os, json, sys, time, signal
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 
-TV_ENTITY = os.environ.get("TV_ENTITY", "media_player.lounge_tv")
+TV_ENTITY = os.environ.get("TV_ENTITY", "media_player.living_room_lounge_tv")
 INPUT_DEVICE = "/dev/input/event7"
 
 def log(msg):
