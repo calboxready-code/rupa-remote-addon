@@ -11,23 +11,7 @@ def log(msg):
     print(msg, file=sys.stderr, flush=True)
 
 # Default key mapping
-DEFAULT_KEY_MAP = {
-    115: ("media_player", "volume_up", "KEY_VOLUMEUP"),
-    114: ("media_player", "volume_down", "KEY_VOLUMEDOWN"),
-    113: ("media_player", "volume_mute", "KEY_MUTE"),
-    164: ("media_player", "media_play_pause", "KEY_PLAYPAUSE"),
-    165: ("media_player", "media_next_track", "KEY_NEXT"),
-    163: ("media_player", "media_previous_track", "KEY_PREVIOUS"),
-    119: ("media_player", "media_stop", "KEY_STOP"),
-    116: ("media_player", "toggle", "KEY_POWER"),
-    104: ("media_player", "media_next_track", "KEY_CHANNELUP"),
-    109: ("media_player", "media_previous_track", "KEY_CHANNELDOWN"),
-    103: ("media_player", "media_previous_track", "KEY_UP"),
-    108: ("media_player", "media_next_track", "KEY_DOWN"),
-    105: ("media_player", "volume_down", "KEY_LEFT"),
-    106: ("media_player", "volume_up", "KEY_RIGHT"),
-    28: ("media_player", "media_play_pause", "KEY_ENTER"),
-}
+DEFAULT_KEY_MAP = {}
 
 def load_key_map():
     """Load key map from addon config, merging with defaults."""
