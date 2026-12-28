@@ -1,5 +1,4 @@
-ARG BUILD_FROM=ghcr.io/home-assistant/amd64-base:latest
-FROM $BUILD_FROM
+FROM alpine:3.20
 
 RUN apk add --no-cache python3 py3-evdev
 
