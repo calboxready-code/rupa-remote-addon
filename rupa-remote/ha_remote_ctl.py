@@ -81,7 +81,7 @@ def call_ha(domain, service, entity_id, ha_token=""):
 
     # Strategy 3: try Docker hostname homeassistant:8123 with supervisor token
     if tok:
-        url = "http://homeassistant:8123/api/services/" + domain + "/" + service
+        url = "http://homeassistant:80/api/services/" + domain + "/" + service
         data = json.dumps({"entity_id": entity_id}).encode()
         req = Request(url, data=data, method="POST")
         req.add_header("Authorization", "Bearer " + tok)
@@ -99,7 +99,7 @@ def call_ha(domain, service, entity_id, ha_token=""):
             log(f"homeassistant error: {e}")
 
     if ha_token:
-        url = "http://localhost:8123/api/services/" + domain + "/" + service
+        url = "http://localhost:80/api/services/" + domain + "/" + service
         data = json.dumps({"entity_id": entity_id}).encode()
         req = Request(url, data=data, method="POST")
         req.add_header("Authorization", "Bearer " + ha_token)
