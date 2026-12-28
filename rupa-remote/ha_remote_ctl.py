@@ -6,11 +6,13 @@ from urllib.error import URLError, HTTPError
 
 TV_ENTITY = os.environ.get("TV_ENTITY", "media_player.living_room_lounge_tv_qe65q7fna")
 INPUT_DEVICE = "/dev/input/event7"
+CONFIG_FILE = "/config/rupa_remote_keys.json"
 
 def log(msg):
     print(msg, file=sys.stderr, flush=True)
 
-KEY_MAP = {
+# Default key mapping
+DEFAULT_KEY_MAP = {
     115: ("media_player", "volume_up", "KEY_VOLUMEUP"),
     114: ("media_player", "volume_down", "KEY_VOLUMEDOWN"),
     113: ("media_player", "volume_mute", "KEY_MUTE"),
@@ -28,9 +30,34 @@ KEY_MAP = {
     28: ("media_player", "media_play_pause", "KEY_ENTER"),
 }
 
+def load_key_map():
+    """Load key map from config file, merging with defaults."""
+    mapping = dict(DEFAULT_KEY_MAP)
+    try:
+        with open(CONFIG_FILE) as f:
+            custom = json.load(f)
+        for key_str, cfg in custom.items():
+            code = int(key_str)
+            domain = cfg.get("domain", "media_player")
+            service = cfg.get("service", "")
+            label = cfg.get("label", f"KEY_CUSTOM_{code}")
+            if service:
+                mapping[code] = (domain, service, label)
+                log(f"  Custom key: {code} -> {domain}.{service}")
+        log(f"Loaded custom key map from {CONFIG_FILE}")
+    except FileNotFoundError:
+        log(f"No custom key map found at {CONFIG_FILE}, using defaults")
+    except (json.JSONDecodeError, ValueError) as e:
+        log(f"Error loading {CONFIG_FILE}: {e}")
+    return mapping
+
+def get_key_entity(code, custom_config):
+    """Check if a key has a custom entity_id override."""
+    key_cfg = custom_config.get(str(code), {})
+    return key_cfg.get("entity_id", TV_ENTITY)
+
 def load_config_token():
     """Try to load ha_token from addon config or /config/rupa_token.txt."""
-    # First try addon options
     for path in ["/data/options.json"]:
         try:
             with open(path) as f:
@@ -40,7 +67,6 @@ def load_config_token():
                 return token
         except (FileNotFoundError, json.JSONDecodeError):
             pass
-    # Fallback: read from file on mapped config volume (persists across restarts)
     for path in ["/config/rupa_token.txt"]:
         try:
             with open(path) as f:
@@ -52,7 +78,6 @@ def load_config_token():
     return ""
 
 def call_ha(domain, service, entity_id, ha_token=""):
-    # Strategy 1: supervisor proxy
     tok = os.environ.get("SUPERVISOR_TOKEN", "")
     if tok:
         url = "http://supervisor/core/api/services/" + domain + "/" + service
@@ -60,43 +85,17 @@ def call_ha(domain, service, entity_id, ha_token=""):
         req = Request(url, data=data, method="POST")
         req.add_header("Authorization", "Bearer " + tok)
         req.add_header("Content-Type", "application/json")
-        log(f"Trying supervisor: {domain}.{service} on {entity_id}")
         try:
             with urlopen(req, timeout=5) as resp:
-                body = resp.read().decode()
-                log(f"Supervisor OK: HTTP {resp.status}")
                 return True
         except HTTPError as e:
-            log(f"Supervisor failed: HTTP {e.code}")
             if e.code != 401:
                 return False
-        except URLError as e:
-            log(f"Supervisor unreachable: {e.reason}")
-        except Exception as e:
-            log(f"Supervisor error: {e}")
+        except (URLError, Exception):
+            pass
 
-    # Strategy 2: direct HA API with configured token
     if not ha_token:
         ha_token = load_config_token()
-
-    # Strategy 3: try Docker hostname homeassistant:8123 with supervisor token
-    if tok:
-        url = "http://homeassistant:80/api/services/" + domain + "/" + service
-        data = json.dumps({"entity_id": entity_id}).encode()
-        req = Request(url, data=data, method="POST")
-        req.add_header("Authorization", "Bearer " + tok)
-        req.add_header("Content-Type", "application/json")
-        log(f"Trying homeassistant: {domain}.{service}")
-        try:
-            with urlopen(req, timeout=5) as resp:
-                log(f"homeassistant OK: HTTP {resp.status}")
-                return True
-        except HTTPError as e:
-            log(f"homeassistant failed: HTTP {e.code}")
-        except URLError as e:
-            log(f"homeassistant unreachable: {e.reason}")
-        except Exception as e:
-            log(f"homeassistant error: {e}")
 
     if ha_token:
         url = "http://localhost:80/api/services/" + domain + "/" + service
@@ -104,51 +103,31 @@ def call_ha(domain, service, entity_id, ha_token=""):
         req = Request(url, data=data, method="POST")
         req.add_header("Authorization", "Bearer " + ha_token)
         req.add_header("Content-Type", "application/json")
-        log(f"Trying direct HA: {domain}.{service} on {entity_id}")
         try:
             with urlopen(req, timeout=5) as resp:
-                body = resp.read().decode()
-                log(f"Direct HA OK: HTTP {resp.status}")
                 return True
-        except HTTPError as e:
-            log(f"Direct HA failed: HTTP {e.code} - {e.read().decode()[:200]}")
-        except URLError as e:
-            log(f"Direct HA unreachable: {e.reason}")
-        except Exception as e:
-            log(f"Direct HA error: {e}")
-    else:
-        log("No HA token available - set ha_token in addon config")
+        except (HTTPError, URLError, Exception):
+            pass
 
     return False
 
 def main():
     log("Rupa Remote Control starting...")
-    log(f"Target entity: {TV_ENTITY}")
+    log(f"Default entity: {TV_ENTITY}")
     log(f"Input device: {INPUT_DEVICE}")
 
-    # Check auth options
+    KEY_MAP = load_key_map()
+    custom_config = {}
+    try:
+        with open(CONFIG_FILE) as f:
+            custom_config = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+
     supervisor_token = os.environ.get("SUPERVISOR_TOKEN", "")
     config_token = load_config_token()
     log(f"SUPERVISOR_TOKEN: {'set' if supervisor_token else 'NOT SET'}")
-    log(f"Config ha_token: {'set' if config_token else 'NOT SET'}")
-
-    # Network discovery
-    import socket
-    for host in ["supervisor", "homeassistant", "hassio", "core-homeassistant", "localhost", "127.0.0.1"]:
-        for port in [8123, 80, 443]:
-            try:
-                info = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
-                ip = info[0][4][0]
-                s = socket.socket()
-                s.settimeout(1)
-                result = s.connect_ex((ip, port))
-                s.close()
-                status = "OPEN" if result == 0 else f"closed ({result})"
-                log(f"  NET: {host}:{port} -> {ip} ({status})")
-            except socket.gaierror:
-                log(f"  NET: {host}:{port} -> UNRESOLVABLE")
-            except Exception as e:
-                log(f"  NET: {host}:{port} -> ERROR: {e}")
+    log(f"HA token: {'set' if config_token else 'NOT SET'}")
 
     from evdev import InputDevice, ecodes
 
@@ -187,8 +166,9 @@ def main():
             if event.type == ecodes.EV_KEY and event.value == 1:
                 if event.code in KEY_MAP:
                     domain, service, key_name = KEY_MAP[event.code]
-                    log(f"Key press: {key_name} (code {event.code}) -> {domain}.{service}")
-                    call_ha(domain, service, TV_ENTITY, config_token)
+                    entity_id = get_key_entity(event.code, custom_config)
+                    log(f"Key press: {key_name} (code {event.code}) -> {domain}.{service} on {entity_id}")
+                    call_ha(domain, service, entity_id, config_token)
                 else:
                     log(f"Unmapped key: code {event.code}")
     finally:
