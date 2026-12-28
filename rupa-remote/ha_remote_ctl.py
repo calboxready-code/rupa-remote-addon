@@ -132,6 +132,24 @@ def main():
     log(f"SUPERVISOR_TOKEN: {'set' if supervisor_token else 'NOT SET'}")
     log(f"Config ha_token: {'set' if config_token else 'NOT SET'}")
 
+    # Network discovery
+    import socket
+    for host in ["supervisor", "homeassistant", "hassio", "core-homeassistant", "localhost", "127.0.0.1"]:
+        for port in [8123, 80, 443]:
+            try:
+                info = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+                ip = info[0][4][0]
+                s = socket.socket()
+                s.settimeout(1)
+                result = s.connect_ex((ip, port))
+                s.close()
+                status = "OPEN" if result == 0 else f"closed ({result})"
+                log(f"  NET: {host}:{port} -> {ip} ({status})")
+            except socket.gaierror:
+                log(f"  NET: {host}:{port} -> UNRESOLVABLE")
+            except Exception as e:
+                log(f"  NET: {host}:{port} -> ERROR: {e}")
+
     from evdev import InputDevice, ecodes
 
     for attempt in range(30):
