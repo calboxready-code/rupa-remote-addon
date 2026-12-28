@@ -7,7 +7,10 @@ arch:
 startup: "application"
 boot: "auto"
 host_network: true
-privileged: true
+privileged:
+  - SYS_RAWIO
+devices:
+  - /dev/input/event7
 build: true
 map:
   - config:rw
