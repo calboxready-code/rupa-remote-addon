@@ -29,7 +29,8 @@ KEY_MAP = {
 }
 
 def load_config_token():
-    """Try to load ha_token from addon config."""
+    """Try to load ha_token from addon config or /config/rupa_token.txt."""
+    # First try addon options
     for path in ["/data/options.json"]:
         try:
             with open(path) as f:
@@ -38,6 +39,15 @@ def load_config_token():
             if token:
                 return token
         except (FileNotFoundError, json.JSONDecodeError):
+            pass
+    # Fallback: read from file on mapped config volume (persists across restarts)
+    for path in ["/config/rupa_token.txt"]:
+        try:
+            with open(path) as f:
+                token = f.read().strip()
+            if token:
+                return token
+        except (FileNotFoundError,):
             pass
     return ""
 
