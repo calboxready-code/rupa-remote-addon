@@ -172,7 +172,7 @@ def main():
         for event in dev.read_loop():
             if not running:
                 break
-            if event.type == ecodes.EV_KEY and event.value == 1:
+            if event.type == ecodes.EV_KEY and event.value in (1, 2):
                 if event.code in KEY_MAP:
                     domain, service, key_name = KEY_MAP[event.code]
                     key_cfg = custom_config.get(str(event.code), {})
