@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Rupa G20S media remote control for HA."""
-import os, json, subprocess, sys, time, signal
+import os, json, sys, time, signal
+from urllib.request import Request, urlopen
+from urllib.error import URLError
 
 TV_ENTITY = os.environ.get("TV_ENTITY", "media_player.lounge_tv")
 INPUT_DEVICE = "/dev/input/event7"
@@ -31,26 +33,19 @@ def call_ha(domain, service, entity_id):
     if not tok:
         log("ERROR: SUPERVISOR_TOKEN not set")
         return False
-    hdr = "Authorization: Bearer " + tok
     url = "http://supervisor/core/api/services/" + domain + "/" + service
-    data = json.dumps({"entity_id": entity_id})
+    data = json.dumps({"entity_id": entity_id}).encode()
+    req = Request(url, data=data, method="POST")
+    req.add_header("Authorization", "Bearer " + tok)
+    req.add_header("Content-Type", "application/json")
     log(f"Calling HA: {domain}.{service} on {entity_id}")
     try:
-        r = subprocess.run(
-            ["curl", "-s", "-w", "\n%{http_code}", "-m", "5",
-             "-H", hdr, "-H", "Content-Type: application/json",
-             "-d", data, url],
-            capture_output=True, text=True, timeout=5
-        )
-        lines = r.stdout.strip().split("\n")
-        status = lines[-1] if lines else "no output"
-        body = "\n".join(lines[:-1]) if len(lines) > 1 else ""
-        log(f"HA response: HTTP {status} | {body[:200]}")
-        if r.stderr:
-            log(f"curl stderr: {r.stderr[:200]}")
-        return status.startswith("2")
-    except subprocess.TimeoutExpired:
-        log("ERROR: HA call timed out")
+        with urlopen(req, timeout=5) as resp:
+            body = resp.read().decode()
+            log(f"HA response: HTTP {resp.status} | {body[:200]}")
+            return True
+    except URLError as e:
+        log(f"HA error: {e}")
         return False
     except Exception as e:
         log(f"ERROR: {e}")
