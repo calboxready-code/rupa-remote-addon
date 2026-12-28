@@ -7,6 +7,7 @@ arch:
 startup: "application"
 boot: "auto"
 host_network: true
+hassio_api: true
 privileged:
   - SYS_RAWIO
 devices:
@@ -14,5 +15,7 @@ devices:
 build: true
 map:
   - config:rw
-options: {}
-schema: {}
+options:
+  ha_token: ""
+schema:
+  ha_token: str
