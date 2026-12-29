@@ -117,7 +117,7 @@ def call_ha(domain, service, entity_id, ha_token="", service_data=None):
         ha_token = load_config_token()
 
     if ha_token:
-        url = "http://localhost:80/api/services/" + domain + "/" + service
+        url = "http://homeassistant:80/api/services/" + domain + "/" + service
         req = Request(url, data=body, method="POST")
         req.add_header("Authorization", "Bearer " + ha_token)
         req.add_header("Content-Type", "application/json")
@@ -144,7 +144,7 @@ def ha_get_state(entity_id, ha_token=""):
     if not ha_token:
         ha_token = load_config_token()
     if ha_token:
-        url = "http://localhost:80/api/states/" + entity_id
+        url = "http://homeassistant:80/api/states/" + entity_id
         req = Request(url, method="GET")
         req.add_header("Authorization", "Bearer " + ha_token)
         try:
@@ -185,7 +185,7 @@ def resolve_action(cfg, press_type):
     return cfg
 
 def main():
-    log("Rupa Remote Control v1.13.0 starting...")
+    log("Rupa Remote Control v1.14.0 starting...")
     log(f"Default entity: {TV_ENTITY}")
     log(f"Input device: {INPUT_DEVICE}")
 
@@ -214,7 +214,7 @@ def main():
     log(f"Ready. Listening on: {dev.name} ({dev.path})")
 
     log("Testing HA API connectivity...")
-    test_result = call_ha("media_player", "volume_up", TV_ENTITY, config_token)
+    test_result = ha_get_state(TV_ENTITY, config_token) is not None
     log(f"HA API test: {'OK' if test_result else 'FAILED'}")
 
     dev.grab()
