@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Rupa G20S media remote control for HA."""
+"""Rupa G20S media remote control for HA. Supports short/long press."""
 import os, json, sys, time, signal
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 
 TV_ENTITY = os.environ.get("TV_ENTITY", "media_player.living_room_lounge_tv_qe65q7fna")
 INPUT_DEVICE = "/dev/input/event7"
+LONG_PRESS_MS = 500  # hold longer than this = long press
 
 def log(msg):
     print(msg, file=sys.stderr, flush=True)
 
-# Default key mapping
+# Default key mapping: code -> (domain, service, label)
 DEFAULT_KEY_MAP = {}
 
 def load_key_map():
@@ -53,7 +54,7 @@ def load_key_map():
     return mapping
 
 def load_custom_config():
-    """Load custom config (entity_id overrides) from all sources."""
+    """Load custom config (entity_id overrides, short/long press) from all sources."""
     config = {}
     try:
         with open("/data/options.json") as f:
@@ -128,8 +129,21 @@ def call_ha(domain, service, entity_id, ha_token="", service_data=None):
 
     return False
 
+def resolve_action(cfg, press_type):
+    """Resolve action from config dict.
+    
+    New format: {"short_press": {...}, "long_press": {...}}
+    Old format: {"domain": ..., "service": ..., "entity_id": ..., "data": ...}
+    """
+    if press_type == "short" and "short_press" in cfg:
+        return cfg["short_press"]
+    if press_type == "long" and "long_press" in cfg:
+        return cfg["long_press"]
+    # Fall back to flat format
+    return cfg
+
 def main():
-    log("Rupa Remote Control starting...")
+    log("Rupa Remote Control v1.12.0 starting...")
     log(f"Default entity: {TV_ENTITY}")
     log(f"Input device: {INPUT_DEVICE}")
 
@@ -171,20 +185,69 @@ def main():
     signal.signal(signal.SIGTERM, handler)
     signal.signal(signal.SIGINT, handler)
 
+    # Track key press state for long press detection
+    # key_code -> {"press_time": float, "long_fired": bool}
+    key_state = {}
+
     try:
         for event in dev.read_loop():
             if not running:
                 break
-            if event.type == ecodes.EV_KEY and event.value in (1, 2):
-                if event.code in KEY_MAP:
-                    domain, service, key_name = KEY_MAP[event.code]
-                    key_cfg = custom_config.get(str(event.code), {})
-                    entity_id = key_cfg.get("entity_id", TV_ENTITY)
-                    service_data = key_cfg.get("data")
-                    log(f"Key press: {key_name} (code {event.code}) -> {domain}.{service} on {entity_id}" + (f" data={service_data}" if service_data else ""))
+            if event.type != ecodes.EV_KEY:
+                continue
+
+            code = event.code
+            value = event.value  # 1=press, 2=auto-repeat, 0=release
+
+            # Look up key in config
+            cfg = custom_config.get(str(code), {})
+            use_short_long = "short_press" in cfg or "long_press" in cfg
+
+            if use_short_long:
+                # --- Short/long press mode ---
+                if value == 1:
+                    # Key pressed down
+                    key_state[code] = {"press_time": time.time(), "long_fired": False}
+
+                elif value == 2:
+                    # Auto-repeat (held down)
+                    state = key_state.get(code)
+                    if state and not state["long_fired"]:
+                        elapsed = (time.time() - state["press_time"]) * 1000
+                        if elapsed >= LONG_PRESS_MS:
+                            action = resolve_action(cfg, "long")
+                            domain = action.get("domain", "media_player")
+                            service = action.get("service", "")
+                            entity_id = action.get("entity_id", TV_ENTITY)
+                            service_data = action.get("data")
+                            log(f"LONG press: code {code} -> {domain}.{service} on {entity_id}")
+                            call_ha(domain, service, entity_id, config_token, service_data)
+                            state["long_fired"] = True
+
+                elif value == 0:
+                    # Key released
+                    state = key_state.pop(code, None)
+                    if state and not state["long_fired"]:
+                        action = resolve_action(cfg, "short")
+                        domain = action.get("domain", "media_player")
+                        service = action.get("service", "")
+                        entity_id = action.get("entity_id", TV_ENTITY)
+                        service_data = action.get("data")
+                        log(f"SHORT press: code {code} -> {domain}.{service} on {entity_id}")
+                        call_ha(domain, service, entity_id, config_token, service_data)
+
+            else:
+                # --- Legacy flat mode (existing behavior) ---
+                if value in (1, 2) and code in KEY_MAP:
+                    domain, service, key_name = KEY_MAP[code]
+                    entity_id = cfg.get("entity_id", TV_ENTITY)
+                    service_data = cfg.get("data")
+                    log(f"Key press: {key_name} (code {code}) -> {domain}.{service} on {entity_id}" +
+                        (f" data={service_data}" if service_data else ""))
                     call_ha(domain, service, entity_id, config_token, service_data)
-                else:
-                    log(f"Unmapped key: code {event.code}")
+                elif value == 1 and code not in KEY_MAP:
+                    log(f"Unmapped key: code {code}")
+
     finally:
         try:
             dev.ungrab()
