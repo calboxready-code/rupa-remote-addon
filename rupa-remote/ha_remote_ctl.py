@@ -129,6 +129,48 @@ def call_ha(domain, service, entity_id, ha_token="", service_data=None):
 
     return False
 
+def ha_get_state(entity_id, ha_token=""):
+    """Read entity state from HA and return attributes dict, or None on failure."""
+    tok = os.environ.get("SUPERVISOR_TOKEN", "")
+    if tok:
+        url = "http://supervisor/core/api/states/" + entity_id
+        req = Request(url, method="GET")
+        req.add_header("Authorization", "Bearer " + tok)
+        try:
+            with urlopen(req, timeout=5) as resp:
+                return json.load(resp)
+        except Exception:
+            pass
+    if not ha_token:
+        ha_token = load_config_token()
+    if ha_token:
+        url = "http://localhost:80/api/states/" + entity_id
+        req = Request(url, method="GET")
+        req.add_header("Authorization", "Bearer " + ha_token)
+        try:
+            with urlopen(req, timeout=5) as resp:
+                return json.load(resp)
+        except Exception:
+            pass
+    return None
+
+def handle_step_volume(cfg, ha_token, entity_id):
+    """Read current volume, apply step, and set new volume.
+    cfg must have 'step' (float, e.g. 0.05 for +5%, -0.05 for -5%).
+    """
+    step = cfg.get("step", 0)
+    state = ha_get_state(entity_id, ha_token)
+    if not state:
+        log("  Failed to read current volume state")
+        return
+    current = state.get("attributes", {}).get("volume_level")
+    if current is None:
+        log(f"  Entity {entity_id} has no volume_level attribute")
+        return
+    new_vol = max(0.0, min(1.0, current + step))
+    log(f"  Volume step: {current*100:.0f}% -> {new_vol*100:.0f}% (step: {step*100:+.0f}%)")
+    call_ha("media_player", "volume_set", entity_id, ha_token, {"volume_level": new_vol})
+
 def resolve_action(cfg, press_type):
     """Resolve action from config dict.
     
@@ -143,7 +185,7 @@ def resolve_action(cfg, press_type):
     return cfg
 
 def main():
-    log("Rupa Remote Control v1.12.0 starting...")
+    log("Rupa Remote Control v1.13.0 starting...")
     log(f"Default entity: {TV_ENTITY}")
     log(f"Input device: {INPUT_DEVICE}")
 
@@ -220,8 +262,11 @@ def main():
                             service = action.get("service", "")
                             entity_id = action.get("entity_id", TV_ENTITY)
                             service_data = action.get("data")
-                            log(f"LONG press: code {code} -> {domain}.{service} on {entity_id}")
-                            call_ha(domain, service, entity_id, config_token, service_data)
+                            if "step" in action and domain == "media_player" and service in ("volume_up", "volume_down", "volume_set"):
+                                handle_step_volume(action, config_token, entity_id)
+                            else:
+                                log(f"LONG press: code {code} -> {domain}.{service} on {entity_id}")
+                                call_ha(domain, service, entity_id, config_token, service_data)
                             state["long_fired"] = True
 
                 elif value == 0:
@@ -233,8 +278,11 @@ def main():
                         service = action.get("service", "")
                         entity_id = action.get("entity_id", TV_ENTITY)
                         service_data = action.get("data")
-                        log(f"SHORT press: code {code} -> {domain}.{service} on {entity_id}")
-                        call_ha(domain, service, entity_id, config_token, service_data)
+                        if "step" in action and domain == "media_player" and service in ("volume_up", "volume_down", "volume_set"):
+                            handle_step_volume(action, config_token, entity_id)
+                        else:
+                            log(f"SHORT press: code {code} -> {domain}.{service} on {entity_id}")
+                            call_ha(domain, service, entity_id, config_token, service_data)
 
             else:
                 # --- Legacy flat mode (existing behavior) ---
@@ -242,9 +290,13 @@ def main():
                     domain, service, key_name = KEY_MAP[code]
                     entity_id = cfg.get("entity_id", TV_ENTITY)
                     service_data = cfg.get("data")
-                    log(f"Key press: {key_name} (code {code}) -> {domain}.{service} on {entity_id}" +
-                        (f" data={service_data}" if service_data else ""))
-                    call_ha(domain, service, entity_id, config_token, service_data)
+                    # Check for step-based volume
+                    if "step" in cfg and domain == "media_player" and service in ("volume_up", "volume_down", "volume_set"):
+                        handle_step_volume(cfg, config_token, entity_id)
+                    else:
+                        log(f"Key press: {key_name} (code {code}) -> {domain}.{service} on {entity_id}" +
+                            (f" data={service_data}" if service_data else ""))
+                        call_ha(domain, service, entity_id, config_token, service_data)
                 elif value == 1 and code not in KEY_MAP:
                     log(f"Unmapped key: code {code}")
 
