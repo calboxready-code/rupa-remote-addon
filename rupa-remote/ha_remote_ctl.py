@@ -5,7 +5,7 @@ from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 
 TV_ENTITY = os.environ.get("TV_ENTITY", "media_player.living_room_lounge_tv_qe65q7fna")
-INPUT_DEVICE = "/dev/input/event7"
+INPUT_DEVICE = "/dev/input/by-id/usb-HAOBO_Technology_USB_Composite_Device_8545124150353439-if02-event-kbd"
 LONG_PRESS_MS = 500  # hold longer than this = long press
 
 def log(msg):

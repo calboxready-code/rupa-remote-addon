@@ -1,5 +1,5 @@
 name: "Rupa Remote Control"
-version: "1.14.0"
+version: "1.15.0"
 slug: "rupa_remote"
 description: "Control your Samsung TV using the Rupa G20S media remote"
 arch:
@@ -11,7 +11,7 @@ hassio_api: true
 privileged:
   - SYS_RAWIO
 devices:
-  - /dev/input/event7
+  - /dev/input/by-id/usb-HAOBO_Technology_USB_Composite_Device_8545124150353439-if02-event-kbd
 build: true
 map:
   - config:rw
