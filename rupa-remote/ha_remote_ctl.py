@@ -107,12 +107,16 @@ def call_ha(domain, service, entity_id, ha_token="", service_data=None):
         req.add_header("Content-Type", "application/json")
         try:
             with urlopen(req, timeout=5) as resp:
+                log(f"  HA call OK: {domain}.{service} via supervisor")
                 return True
         except HTTPError as e:
+            log(f"  HA call supervisor {domain}.{service}: HTTP {e.code}")
             if e.code != 401:
                 return False
-        except (URLError, Exception):
-            pass
+        except URLError as e:
+            log(f"  HA call supervisor {domain}.{service}: URLError {e.reason}")
+        except Exception as e:
+            log(f"  HA call supervisor {domain}.{service}: {e}")
 
     if not ha_token:
         ha_token = load_config_token()
@@ -124,9 +128,14 @@ def call_ha(domain, service, entity_id, ha_token="", service_data=None):
         req.add_header("Content-Type", "application/json")
         try:
             with urlopen(req, timeout=5) as resp:
+                log(f"  HA call OK: {domain}.{service} via homeassistant:80")
                 return True
-        except (HTTPError, URLError, Exception):
-            pass
+        except HTTPError as e:
+            log(f"  HA call homeassistant {domain}.{service}: HTTP {e.code}")
+        except URLError as e:
+            log(f"  HA call homeassistant {domain}.{service}: URLError {e.reason}")
+        except Exception as e:
+            log(f"  HA call homeassistant {domain}.{service}: {e}")
 
     return False
 
@@ -140,8 +149,12 @@ def ha_get_state(entity_id, ha_token=""):
         try:
             with urlopen(req, timeout=5) as resp:
                 return json.load(resp)
-        except Exception:
-            pass
+        except HTTPError as e:
+            log(f"  ha_get_state supervisor {entity_id}: HTTP {e.code}")
+        except URLError as e:
+            log(f"  ha_get_state supervisor {entity_id}: URLError {e.reason}")
+        except Exception as e:
+            log(f"  ha_get_state supervisor {entity_id}: {e}")
     if not ha_token:
         ha_token = load_config_token()
     if ha_token:
@@ -151,8 +164,12 @@ def ha_get_state(entity_id, ha_token=""):
         try:
             with urlopen(req, timeout=5) as resp:
                 return json.load(resp)
-        except Exception:
-            pass
+        except HTTPError as e:
+            log(f"  ha_get_state homeassistant {entity_id}: HTTP {e.code}")
+        except URLError as e:
+            log(f"  ha_get_state homeassistant {entity_id}: URLError {e.reason}")
+        except Exception as e:
+            log(f"  ha_get_state homeassistant {entity_id}: {e}")
     return None
 
 def handle_step_volume(cfg, ha_token, entity_id):
@@ -161,15 +178,17 @@ def handle_step_volume(cfg, ha_token, entity_id):
     step = cfg.get("step", 0)
     state = ha_get_state(entity_id, ha_token)
     if not state:
-        log("  Failed to read current volume state, falling back to direction")
         svc = "volume_up" if step > 0 else "volume_down"
-        call_ha("media_player", svc, entity_id, ha_token)
+        log(f"  No state for {entity_id}, calling {svc}")
+        result = call_ha("media_player", svc, entity_id, ha_token)
+        log(f"  {svc} result: {result}")
         return
     current = state.get("attributes", {}).get("volume_level")
     if current is None:
-        log(f"  Entity {entity_id} has no volume_level attribute, falling back to direction")
         svc = "volume_up" if step > 0 else "volume_down"
-        call_ha("media_player", svc, entity_id, ha_token)
+        log(f"  {entity_id} has no volume_level, calling {svc}")
+        result = call_ha("media_player", svc, entity_id, ha_token)
+        log(f"  {svc} result: {result}")
         return
     new_vol = max(0.0, min(1.0, current + step))
     log(f"  Volume step: {current*100:.0f}% -> {new_vol*100:.0f}% (step: {step*100:+.0f}%)")
@@ -189,7 +208,7 @@ def resolve_action(cfg, press_type):
     return cfg
 
 def main():
-    log("Rupa Remote Control v1.17.0 starting...")
+    log("Rupa Remote Control v1.18.0 starting...")
     log(f"Default entity: {TV_ENTITY}")
     log(f"Input device: {INPUT_DEVICE}")
 

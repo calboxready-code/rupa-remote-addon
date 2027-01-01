@@ -1,5 +1,5 @@
 name: "Rupa Remote Control"
-version: "1.17.0"
+version: "1.18.0"
 slug: "rupa_remote"
 description: "Control your Samsung TV using the Rupa G20S media remote"
 arch:
