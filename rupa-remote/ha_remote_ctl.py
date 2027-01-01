@@ -15,11 +15,10 @@ def log(msg):
 DEFAULT_KEY_MAP = {}
 
 def load_key_map():
-    """Load key map from addon config, merging with defaults."""
+    """Load key map from addon config."""
     mapping = dict(DEFAULT_KEY_MAP)
-
-    # Try addon options first (/data/options.json)
     custom = None
+
     try:
         with open("/data/options.json") as f:
             opts = json.load(f)
@@ -29,15 +28,6 @@ def load_key_map():
             log("Loaded key config from addon options")
     except (FileNotFoundError, json.JSONDecodeError) as e:
         log(f"No key config in addon options: {e}")
-
-    # Fallback: file on config volume
-    if not custom:
-        try:
-            with open("/config/rupa_remote_keys.json") as f:
-                custom = json.load(f)
-            log("Loaded key config from /config/rupa_remote_keys.json")
-        except (FileNotFoundError, json.JSONDecodeError) as e:
-            log(f"No custom key file: {e}")
 
     if custom:
         for key_str, cfg in custom.items():
@@ -54,7 +44,7 @@ def load_key_map():
     return mapping
 
 def load_custom_config():
-    """Load custom config (entity_id overrides, short/long press) from all sources."""
+    """Load custom config from addon options only."""
     config = {}
     try:
         with open("/data/options.json") as f:
@@ -62,11 +52,6 @@ def load_custom_config():
         key_config_str = opts.get("key_config", "").strip()
         if key_config_str:
             config = json.loads(key_config_str)
-    except (FileNotFoundError, json.JSONDecodeError):
-        pass
-    try:
-        with open("/config/rupa_remote_keys.json") as f:
-            config.update(json.load(f))
     except (FileNotFoundError, json.JSONDecodeError):
         pass
     return config
