@@ -140,17 +140,20 @@ def ha_get_state(entity_id, ha_token=""):
     return None
 
 def handle_step_volume(cfg, ha_token, entity_id):
-    """Read current volume, apply step, and set new volume.
-    cfg must have 'step' (float, e.g. 0.05 for +5%, -0.05 for -5%).
-    """
+    """Step-based volume: read current, apply step, set new volume.
+    Falls back to volume_up/volume_down if volume_level attribute unavailable."""
     step = cfg.get("step", 0)
     state = ha_get_state(entity_id, ha_token)
     if not state:
-        log("  Failed to read current volume state")
+        log("  Failed to read current volume state, falling back to direction")
+        svc = "volume_up" if step > 0 else "volume_down"
+        call_ha("media_player", svc, entity_id, ha_token)
         return
     current = state.get("attributes", {}).get("volume_level")
     if current is None:
-        log(f"  Entity {entity_id} has no volume_level attribute")
+        log(f"  Entity {entity_id} has no volume_level attribute, falling back to direction")
+        svc = "volume_up" if step > 0 else "volume_down"
+        call_ha("media_player", svc, entity_id, ha_token)
         return
     new_vol = max(0.0, min(1.0, current + step))
     log(f"  Volume step: {current*100:.0f}% -> {new_vol*100:.0f}% (step: {step*100:+.0f}%)")
