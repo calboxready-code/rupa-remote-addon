@@ -15,17 +15,25 @@ def log(msg):
 DEFAULT_KEY_MAP = {}
 
 def load_key_map():
-    """Load key map from addon config."""
+    """Load key map from file, overridden by addon options."""
     mapping = dict(DEFAULT_KEY_MAP)
-    custom = None
+    custom = {}
 
+    # File fallback (in case UI options don't persist)
+    try:
+        with open("/config/rupa_remote_keys.json") as f:
+            custom = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+
+    # UI options override file
     try:
         with open("/data/options.json") as f:
             opts = json.load(f)
         key_config_str = opts.get("key_config", "").strip()
         if key_config_str:
-            custom = json.loads(key_config_str)
-            log("Loaded key config from addon options")
+            ui_custom = json.loads(key_config_str)
+            custom.update(ui_custom)
     except (FileNotFoundError, json.JSONDecodeError) as e:
         log(f"No key config in addon options: {e}")
 
@@ -44,14 +52,22 @@ def load_key_map():
     return mapping
 
 def load_custom_config():
-    """Load custom config from addon options only."""
+    """Load custom config from file, overridden by addon options."""
     config = {}
+    # File fallback (in case UI options don't persist)
+    try:
+        with open("/config/rupa_remote_keys.json") as f:
+            config = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+    # UI options override file
     try:
         with open("/data/options.json") as f:
             opts = json.load(f)
         key_config_str = opts.get("key_config", "").strip()
         if key_config_str:
-            config = json.loads(key_config_str)
+            ui_config = json.loads(key_config_str)
+            config.update(ui_config)
     except (FileNotFoundError, json.JSONDecodeError):
         pass
     return config
@@ -173,7 +189,7 @@ def resolve_action(cfg, press_type):
     return cfg
 
 def main():
-    log("Rupa Remote Control v1.14.0 starting...")
+    log("Rupa Remote Control v1.17.0 starting...")
     log(f"Default entity: {TV_ENTITY}")
     log(f"Input device: {INPUT_DEVICE}")
 
